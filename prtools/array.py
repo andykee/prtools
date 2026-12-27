@@ -85,10 +85,8 @@ def centroid(x, where=None, mode='absolute', indexing='ij'):
     return r, c
 
 
-def pad(x, shape, fill=0):
-    """Zero-pad an array.
-
-    Note that pad works accepts both two and three dimensional arrays.
+def pad(x, shape, fill=0, center=None):
+    """Pad or crop a 2D array or a stack of images about a pixel.
 
     Parameters
     ----------
@@ -97,12 +95,18 @@ def pad(x, shape, fill=0):
     shape : array_like of ints
         Shape of output array in ``(nrows, ncols)``.
     fill : scalar
-        Fill vlue used when pad operation increases array size.
+        Value used for pixels outside the input.
+    center : pair of numbers, optional
+        Absolute input (row, column) mapped to the output pixel
+        ``(nrows // 2, ncols // 2)``. Fractional coordinates are rounded
+        to the nearest pixel (ties to even) and must round to a pixel
+        inside the input. By default, use the input midpoint on each
+        axis (axis length divided by two, rounded down).
 
     Returns
     -------
     padded_array : ndarray
-        Zero-padded array with shape ``(nrows, ncols)``. If ``x`` has a
+        Output array with shape ``(nrows, ncols)``. If ``x`` has a
         third dimension, the return shape will be ``(depth, nrows, ncols)``.
 
     See Also
@@ -111,6 +115,12 @@ def pad(x, shape, fill=0):
 
     Examples
     --------
+    To extract a window around the centroid of an image:
+
+    >>> image = np.zeros((32, 32))
+    >>> image[7, 20] = 1
+    >>> window = prtools.pad(image, (9, 9), center=prtools.centroid(image))
+
     .. plot::
         :include-source:
         :context: reset
@@ -148,18 +158,22 @@ def pad(x, shape, fill=0):
     else:  # a.ndim == 3
         out_shape = (x.shape[0], int(shape[0]), int(shape[1]))
 
+    if center is None:
+        row, col = x.shape[1] // 2, x.shape[2] // 2
+    else:
+        center = np.asarray(center)
+        if center.shape != (2,) or not np.all(np.isfinite(center)):
+            raise ValueError('center must be a pair of finite coordinates')
+        row, col = map(round, center)
+        if not (0 <= row < x.shape[1] and 0 <= col < x.shape[2]):
+            raise ValueError('center must lie inside the input image')
 
-    # The row and col indices here are 1 and 2 respectively since we've
-    # forced both a and out to have a 3rd dimension
-    rmin = min(x.shape[1] // 2, out_shape[1] // 2)
-    rmax = min(x.shape[1] - x.shape[1] // 2, out_shape[1] - out_shape[1] // 2)
-    cmin = min(x.shape[2] // 2, out_shape[2] // 2)
-    cmax = min(x.shape[2] - x.shape[2] // 2, out_shape[2] - out_shape[2] // 2)
-
-    # Extract the overlapping region from the source array
-    a_slc_r = slice(x.shape[1] // 2 - rmin, x.shape[1] // 2 + rmax)
-    a_slc_c = slice(x.shape[2] // 2 - cmin, x.shape[2] // 2 + cmax)
-    cropped = x[:, a_slc_r, a_slc_c]
+    # Find the overlap on either side of the selected pixel.
+    rmin = min(row, out_shape[1] // 2)
+    rmax = min(x.shape[1] - row, out_shape[1] - out_shape[1] // 2)
+    cmin = min(col, out_shape[2] // 2)
+    cmax = min(x.shape[2] - col, out_shape[2] - out_shape[2] // 2)
+    cropped = x[:, row - rmin:row + rmax, col - cmin:col + cmax]
 
     # Pad the cropped region to the output shape
     pad_r_before = out_shape[1] // 2 - rmin

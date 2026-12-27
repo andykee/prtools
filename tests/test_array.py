@@ -205,3 +205,35 @@ def test_sample_indexing(xp, oversample, offset_ij, offset_xy, result):
     xy = prtools.sample(x, oversample, offset_xy, indexing='xy')
     assert np.all(ij == result)
     assert np.all(xy == result)
+
+
+@pytest.mark.parametrize('xp', BACKENDS)
+def test_pad_about_centroid(xp):
+    x = np.zeros((7, 9))
+    x[2, 5:7] = [1, 3]
+    x = xp.asarray(x)
+    out = prtools.pad(x, (4, 3), center=prtools.centroid(x))
+    np.testing.assert_array_equal(out, x[:4, 5:8])
+
+
+@pytest.mark.parametrize('xp', BACKENDS)
+def test_pad_center_at_edge(xp):
+    x = xp.arange(24).reshape(2, 3, 4)
+    out = prtools.pad(x, (3, 4), -1, center=(0, 3))
+    expected = np.full((2, 3, 4), -1)
+    expected[:, 1:, :3] = x[:, :2, 1:]
+    np.testing.assert_array_equal(out, expected)
+
+
+@pytest.mark.parametrize('xp', BACKENDS)
+def test_pad_default_center(xp):
+    x = xp.arange(20).reshape(4, 5)
+    expected = np.pad(np.asarray(x[1:, :]), ((0, 0), (2, 1)))
+    np.testing.assert_array_equal(prtools.pad(x, (3, 8)), expected)
+    np.testing.assert_array_equal(prtools.pad(x, (3, 8), center=(2, 2)), expected)
+
+
+@pytest.mark.parametrize('center', [(1,), (0, np.nan), (-1, 0), (0, 4)])
+def test_pad_invalid_center(center):
+    with pytest.raises(ValueError, match='center'):
+        prtools.pad(np.zeros((3, 4)), (3, 3), center=center)
